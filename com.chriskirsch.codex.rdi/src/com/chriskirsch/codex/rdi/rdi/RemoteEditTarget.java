@@ -1,6 +1,7 @@
 package com.chriskirsch.codex.rdi.rdi;
 
 import java.util.LinkedHashMap;
+import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -25,8 +26,52 @@ public class RemoteEditTarget {
         return nullToEmpty(library) + "/" + nullToEmpty(sourceFile) + "(" + nullToEmpty(member) + ")";
     }
 
+    public String identityKey() {
+        return normalize(nullToEmpty(host)) + "|" + normalize(nullToEmpty(library)) + "|"
+                + normalize(nullToEmpty(sourceFile)) + "|" + normalize(nullToEmpty(member));
+    }
+
     public boolean isComplete() {
         return notBlank(library) && notBlank(sourceFile) && notBlank(member);
+    }
+
+    public RemoteEditTarget copy() {
+        RemoteEditTarget copy = new RemoteEditTarget();
+        copy.connectionHint = connectionHint;
+        copy.host = host;
+        copy.library = library;
+        copy.sourceFile = sourceFile;
+        copy.member = member;
+        copy.sourceType = sourceType;
+        copy.encoding = encoding;
+        copy.ccsid = ccsid;
+        copy.baseHash = baseHash;
+        copy.localMirrorPath = localMirrorPath;
+        return copy;
+    }
+
+    /**
+     * Determina si un path de unified diff parece apuntar a este miembro.
+     *
+     * Codex puede emitir rutas como:
+     * - TESTING.PF
+     * - CEHP1/QDDSSRC(TESTING.PF)
+     * - /QSYS.LIB/CEHP1.LIB/QDDSSRC.FILE/TESTING.PF.MBR
+     * - remote-mirrors/TESTING.PF
+     */
+    public boolean matchesDiffPath(String path) {
+        if (!isComplete() || path == null || path.isBlank()) return false;
+        String candidate = normalize(path);
+        String lib = normalize(library);
+        String spf = normalize(sourceFile);
+        String mbr = normalize(member);
+        String qsysPath = normalize("/QSYS.LIB/" + library + ".LIB/" + sourceFile + ".FILE/" + member + ".MBR");
+        String traditional = normalize(library + "/" + sourceFile + "(" + member + ")");
+        return candidate.contains(qsysPath)
+                || candidate.contains(traditional)
+                || (candidate.contains(mbr) && (candidate.contains(spf) || candidate.contains(lib)))
+                || candidate.endsWith("/" + mbr)
+                || candidate.equals(mbr);
     }
 
     public Map<String, Object> toMap() {
@@ -46,4 +91,17 @@ public class RemoteEditTarget {
 
     private boolean notBlank(String value) { return value != null && !value.isBlank(); }
     private String nullToEmpty(String value) { return value == null ? "" : value; }
+
+    private String normalize(String value) {
+        if (value == null) return "";
+        String normalized = value.toUpperCase(Locale.ROOT)
+                .replace('\\', '/')
+                .replace(".LIB", "")
+                .replace(".FILE", "")
+                .replace(".MBR", "")
+                .replace(" ", "")
+                .trim();
+        if (normalized.startsWith("A/") || normalized.startsWith("B/")) normalized = normalized.substring(2);
+        return normalized;
+    }
 }

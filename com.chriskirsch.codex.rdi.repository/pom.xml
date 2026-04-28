@@ -6,7 +6,7 @@
   <parent>
     <groupId>com.chriskirsch.codex.rdi</groupId>
     <artifactId>com.chriskirsch.codex.rdi.parent</artifactId>
-    <version>0.1.8-SNAPSHOT</version>
+    <version>0.1.9-SNAPSHOT</version>
   </parent>
   <artifactId>com.chriskirsch.codex.rdi.repository</artifactId>
   <packaging>eclipse-repository</packaging>
@@ -24,6 +24,7 @@
     </plugins>
   </build>
 </project>
+
 
 
 

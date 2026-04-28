@@ -21,7 +21,7 @@ Validación adicional con `javac` contra bundles RDi:
 4. Elegir:
 
 ```text
-D:\PLUGIN-CODEX-RDI\com.chriskirsch.codex.rdi.repository\target\com.chriskirsch.codex.rdi.repository-0.1.8-SNAPSHOT.zip
+D:\PLUGIN-CODEX-RDI\com.chriskirsch.codex.rdi.repository\target\com.chriskirsch.codex.rdi.repository-0.1.9-SNAPSHOT.zip
 ```
 
 5. Instalar `Codex para IBM RDi`.
@@ -39,17 +39,23 @@ D:\PLUGIN-CODEX-RDI\com.chriskirsch.codex.rdi.repository\target\com.chriskirsch.
 7. Preguntar: `lista los miembros del archivo fuente QDDSSRC en la biblioteca CEHP1`.
 8. Preguntar: `lee CEHP1/QDDSSRC(TESTING.PF) y resume su contenido`.
 9. En modo `Agent`, pedir un cambio pequeño que devuelva patch.
-10. Revisar `Diff Review`:
-    - `Aceptar todo`;
+10. Seleccionar un miembro fuente en Remote Systems y pulsar `Selección RSE`.
+11. Confirmar que aparece un chip `LIB/SRCFILE(MEMBER) [IBM i leído]`.
+12. En modo `Agent`, pedir un cambio pequeño para el miembro seleccionado.
+13. Revisar `Diff Review`:
+    - `Target patch`;
+    - `Aceptar target`;
+    - `Aplicar por archivo` si hay más de un archivo;
     - `Aceptar hunk` con cursor dentro de `@@`;
     - `Rechazar hunk`;
     - `Rechazar todo`.
-11. Confirmar que si el editor cambió desde el turno, se bloquea por conflicto de `baseHash`.
-12. Pedir un patch para un miembro leído por `lee LIB/SRCFILE(MBR)` y confirmar que `Diff Review` muestra `Target: LIB/SRCFILE(MBR)`.
-13. Aplicar el patch y confirmar que se abre/localiza el editor LPEX correcto, queda dirty y no se guarda automáticamente.
-14. Probar que tabs o líneas excesivas en RPG/DDS/COBOL se bloquean por validación CCSID/formato.
-15. Probar `Revert último`.
-14. Exportar diagnóstico desde la pestaña `Diagnóstico`.
+14. Confirmar que si el editor cambió desde el turno, se bloquea por conflicto de `baseHash`.
+15. Pedir un patch para un miembro leído por `lee LIB/SRCFILE(MBR)` y confirmar que `Diff Review` muestra el target registrado.
+16. Aplicar el patch y confirmar que se abre/localiza el editor LPEX correcto, queda dirty y no se guarda automáticamente.
+17. Probar un diff multiarchivo con dos miembros adjuntos y confirmar que `Aplicar por archivo` enruta cada slice.
+18. Probar que tabs o líneas excesivas en RPG/DDS/COBOL se bloquean por validación CCSID/formato.
+19. Probar `Revert último`.
+20. Exportar diagnóstico desde la pestaña `Diagnóstico`.
 
 ## Criterios de aceptación
 
@@ -63,3 +69,5 @@ D:\PLUGIN-CODEX-RDI\com.chriskirsch.codex.rdi.repository\target\com.chriskirsch.
 - El hash base evita aplicar cambios sobre buffers modificados.
 - El editor remoto correcto queda dirty y el guardado a IBM i no ocurre sin aprobación explícita.
 - El diagnóstico muestra target remoto, encoding/CCSID y hash base.
+- El diagnóstico muestra targets patch registrados.
+- La selección RSE/QSYS puede adjuntar contenido de miembros sin depender solo de cache local.

@@ -2,7 +2,7 @@ Manifest-Version: 1.0
 Bundle-ManifestVersion: 2
 Bundle-Name: Codex para IBM RDi
 Bundle-SymbolicName: com.chriskirsch.codex.rdi;singleton:=true
-Bundle-Version: 0.1.8.qualifier
+Bundle-Version: 0.1.9.qualifier
 Bundle-Activator: com.chriskirsch.codex.rdi.Activator
 Bundle-Vendor: ChrisKirsch
 Bundle-RequiredExecutionEnvironment: JavaSE-17
@@ -41,6 +41,7 @@ Export-Package: com.chriskirsch.codex.rdi,
  com.chriskirsch.codex.rdi.rdi,
  com.chriskirsch.codex.rdi.views,
  com.chriskirsch.codex.rdi.workspace
+
 
 
 

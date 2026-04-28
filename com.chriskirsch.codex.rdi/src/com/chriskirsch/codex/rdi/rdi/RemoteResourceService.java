@@ -13,6 +13,7 @@ import org.eclipse.ui.IWorkbenchWindow;
 import org.eclipse.ui.PlatformUI;
 
 import com.ibm.etools.iseries.services.qsys.api.IQSYSResource;
+import com.ibm.etools.iseries.subsystems.qsys.api.IBMiConnection;
 
 import org.eclipse.rse.subsystems.files.core.subsystems.IRemoteFile;
 import org.eclipse.rse.subsystems.files.core.subsystems.IRemoteFileSubSystem;
@@ -76,9 +77,40 @@ public class RemoteResourceService {
         d.library = safe(() -> resource.getLibrary());
         d.type = safe(() -> resource.getType());
         d.subType = safe(() -> resource.getSubType());
+        d.connection = connectionName(resource);
+        d.host = hostName(resource);
+        d.ccsid = connectionCcsid(resource);
+        if (looksLikeMember(resource)) {
+            // Un miembro QSYS necesita su source physical file padre para poder
+            // convertirse en target editable: LIB/SPF(MBR).
+            IQSYSResource parent = safeResource(() -> resource.getParent());
+            d.member = d.name;
+            d.sourceFile = parent == null ? null : safe(() -> parent.getName());
+            d.type = "MEMBER";
+        } else {
+            d.sourceFile = d.name;
+        }
         d.readable = true;
         d.writable = true;
         return d;
+    }
+
+    public RemoteEditTarget toRemoteEditTarget(RemoteResourceDescriptor descriptor) {
+        if (descriptor == null || descriptor.member == null || descriptor.member.isBlank()) return null;
+        if (descriptor.library == null || descriptor.library.isBlank()
+                || descriptor.sourceFile == null || descriptor.sourceFile.isBlank()) {
+            return null;
+        }
+        RemoteEditTarget target = new RemoteEditTarget();
+        target.connectionHint = descriptor.connection;
+        target.host = descriptor.host;
+        target.library = descriptor.library;
+        target.sourceFile = descriptor.sourceFile;
+        target.member = descriptor.member;
+        target.sourceType = descriptor.subType;
+        target.encoding = descriptor.encoding;
+        target.ccsid = descriptor.ccsid;
+        return target;
     }
 
     @SuppressWarnings("unchecked")
@@ -92,12 +124,61 @@ public class RemoteResourceService {
         try { return supplier.get(); } catch (Throwable e) { return null; }
     }
 
+    private IQSYSResource safeResource(ThrowingResource supplier) {
+        try { return supplier.get(); } catch (Throwable e) { return null; }
+    }
+
     private boolean bool(ThrowingBoolean supplier) {
         try { return supplier.get(); } catch (Throwable e) { return false; }
     }
 
+    private String connectionName(IQSYSResource resource) {
+        try {
+            IBMiConnection connection = IBMiConnection.getConnection(resource);
+            return connection == null ? null : connection.getConnectionName();
+        } catch (Throwable e) {
+            return null;
+        }
+    }
+
+    private String hostName(IQSYSResource resource) {
+        try {
+            IBMiConnection connection = IBMiConnection.getConnection(resource);
+            return connection == null ? null : connection.getHostName();
+        } catch (Throwable e) {
+            return null;
+        }
+    }
+
+    private String connectionCcsid(IQSYSResource resource) {
+        try {
+            IBMiConnection connection = IBMiConnection.getConnection(resource);
+            return connection == null ? null : connection.getConnectionCCSID();
+        } catch (Throwable e) {
+            return null;
+        }
+    }
+
+    private boolean looksLikeMember(IQSYSResource resource) {
+        if (resource == null) return false;
+        String className = resource.getClass().getName().toLowerCase();
+        if (className.contains("member")) return true;
+        return invokeObject(resource, "getNumberOfRecords") != null
+                || invokeObject(resource, "getDateSaved") != null;
+    }
+
+    private Object invokeObject(Object target, String method) {
+        if (target == null || method == null) return null;
+        try {
+            return target.getClass().getMethod(method).invoke(target);
+        } catch (Throwable e) {
+            return null;
+        }
+    }
+
     private interface ThrowingString { String get() throws Exception; }
     private interface ThrowingBoolean { boolean get() throws Exception; }
+    private interface ThrowingResource { IQSYSResource get() throws Exception; }
 }
 
 

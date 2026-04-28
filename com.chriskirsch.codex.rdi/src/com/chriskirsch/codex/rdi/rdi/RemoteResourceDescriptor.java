@@ -9,9 +9,12 @@ public class RemoteResourceDescriptor {
     public String host;
     public String connection;
     public String library;
+    public String sourceFile;
+    public String member;
     public String type;
     public String subType;
     public String encoding;
+    public String ccsid;
     public boolean readable;
     public boolean writable;
 
@@ -23,8 +26,10 @@ public class RemoteResourceDescriptor {
                 "Host: " + nullToEmpty(host) + "\n" +
                 "Conexión: " + nullToEmpty(connection) + "\n" +
                 "Biblioteca: " + nullToEmpty(library) + "\n" +
+                "Source file: " + nullToEmpty(sourceFile) + "\n" +
+                "Miembro: " + nullToEmpty(member) + "\n" +
                 "Objeto/tipo: " + nullToEmpty(type) + " / " + nullToEmpty(subType) + "\n" +
-                "Encoding: " + nullToEmpty(encoding) + "\n" +
+                "Encoding/CCSID: " + nullToEmpty(encoding) + " / " + nullToEmpty(ccsid) + "\n" +
                 "Readable/Writable: " + readable + "/" + writable + "\n";
     }
 

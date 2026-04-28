@@ -37,6 +37,44 @@ public class IbmiObjectLookupService {
 
     private final IbmiSourceMemberService sourceMemberService = new IbmiSourceMemberService();
 
+    /**
+     * Lee explícitamente un miembro remoto seleccionado en RSE Navigator.
+     *
+     * A diferencia del intent parser, aquí el target ya viene resuelto desde la UI
+     * de RDi; se usa para que "Agregar selección RSE" adjunte contenido real y no
+     * solo metadata/cache visual.
+     */
+    public LookupResult readTarget(RemoteEditTarget target) {
+        if (target == null || !target.isComplete()) {
+            return LookupResult.warning("El recurso RSE seleccionado no contiene biblioteca/source file/miembro suficientes para leerlo.");
+        }
+        List<IBMiConnection> connections = orderedConnections(firstNonBlank(target.connectionHint, target.host));
+        if (connections.isEmpty()) {
+            return LookupResult.warning("No hay conexiones IBM i disponibles desde RDi/RSE para leer " + target.displayName() + ".");
+        }
+        List<String> errors = new ArrayList<>();
+        SearchIntent intent = new SearchIntent(IntentKind.READ_MEMBER, target.library, target.sourceFile, target.member,
+                target.member, null, null, false);
+        for (IBMiConnection connection : connections) {
+            try {
+                if (!connection.isConnected()) {
+                    errors.add(describe(connection) + ": conexión no activa");
+                    continue;
+                }
+                IbmiSourceMemberService.SourceMemberContent content =
+                        sourceMemberService.readMember(connection, target.library, target.sourceFile, target.member);
+                if (!content.success) throw new IllegalStateException(content.message);
+                RemoteEditTarget enriched = content.target == null ? target : content.target;
+                return LookupResult.context(buildSourceContentContext(connection, intent, content),
+                        "IBM i " + describe(connection) + " leído por selección RSE " + target.displayName(), enriched);
+            } catch (Exception e) {
+                errors.add(describe(connection) + ": " + e.getMessage());
+            }
+        }
+        return LookupResult.warning("No se pudo leer " + target.displayName()
+                + " vía RDi/RSE. Intentos: " + String.join("; ", errors));
+    }
+
     public LookupResult resolveIfRequested(String userText, ActiveEditorContext activeEditor) {
         SearchIntent intent = SearchIntent.from(userText);
         if (intent == null) return LookupResult.empty();
@@ -291,6 +329,14 @@ public class IbmiObjectLookupService {
     }
 
     private String nullToEmpty(String value) { return value == null ? "" : value; }
+
+    private String firstNonBlank(String... values) {
+        if (values == null) return "";
+        for (String value : values) {
+            if (value != null && !value.isBlank()) return value;
+        }
+        return "";
+    }
 
     private interface ThrowingString { String get() throws Exception; }
 

@@ -4,6 +4,7 @@ import java.nio.file.Path;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -46,6 +47,8 @@ import com.chriskirsch.codex.rdi.Activator;
 import com.chriskirsch.codex.rdi.codex.CodexAppServerClient;
 import com.chriskirsch.codex.rdi.codex.CodexEventListener;
 import com.chriskirsch.codex.rdi.diagnostics.DiagnosticService;
+import com.chriskirsch.codex.rdi.diff.DiffFileSlice;
+import com.chriskirsch.codex.rdi.diff.DiffFileSplitter;
 import com.chriskirsch.codex.rdi.diff.PatchApplyResult;
 import com.chriskirsch.codex.rdi.preferences.PreferenceConstants;
 import com.chriskirsch.codex.rdi.rdi.ActiveEditorContext;
@@ -70,7 +73,6 @@ public class CodexView extends ViewPart implements CodexEventListener {
     private static final DateTimeFormatter TIME_FORMAT = DateTimeFormatter.ofPattern("HH:mm");
     private static CodexView lastInstance;
 
-    private StyledText transcript;
     private ScrolledComposite chatScroll;
     private Composite chatColumn;
     private StyledText currentAssistantText;
@@ -83,6 +85,7 @@ public class CodexView extends ViewPart implements CodexEventListener {
     private Label statusLabel;
     private Label threadLabel;
     private Composite contextChipContainer;
+    private Combo patchTargetCombo;
 
     private Font titleFont;
     private Font monoFont;
@@ -107,6 +110,7 @@ public class CodexView extends ViewPart implements CodexEventListener {
     private SensitiveFileFilter sensitiveFileFilter;
     private IbmiObjectLookupService ibmiLookupService;
     private RdiEditorPatchService patchService;
+    private final DiffFileSplitter diffFileSplitter = new DiffFileSplitter();
     private volatile String lastDiff;
     private volatile String lastTurnBaseHash;
     private volatile String lastDiffBaseHash;
@@ -115,6 +119,7 @@ public class CodexView extends ViewPart implements CodexEventListener {
     private volatile RemoteEditTarget lastRemoteEditTarget;
     private volatile int appServerStderrCount;
     private final List<ContextAttachment> pendingContexts = new ArrayList<>();
+    private final List<RemoteEditTarget> remoteEditTargets = new ArrayList<>();
 
     public CodexView() {
         lastInstance = this;
@@ -271,6 +276,12 @@ public class CodexView extends ViewPart implements CodexEventListener {
         styleButton(addEditor, false);
         addEditor.addListener(SWT.Selection, e -> addActiveEditorToPrompt());
 
+        Button addSelection = new Button(actions, SWT.PUSH);
+        addSelection.setText("＋ Selección RSE");
+        addSelection.setToolTipText("Adjunta recursos seleccionados en Remote Systems; si es miembro fuente, intenta leer contenido real desde IBM i.");
+        styleButton(addSelection, false);
+        addSelection.addListener(SWT.Selection, e -> addRemoteSelectionToPrompt());
+
         Button clearContext = new Button(actions, SWT.PUSH);
         clearContext.setText("Limpiar");
         styleButton(clearContext, false);
@@ -319,6 +330,22 @@ public class CodexView extends ViewPart implements CodexEventListener {
         TabItem diff = new TabItem(tabs, SWT.NONE);
         diff.setText("Diff Review");
         Composite diffPanel = card(tabs, 1);
+
+        Composite targetRow = new Composite(diffPanel, SWT.NONE);
+        targetRow.setBackground(diffPanel.getBackground());
+        targetRow.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
+        GridLayout targetLayout = new GridLayout(2, false);
+        targetLayout.marginWidth = 0;
+        targetLayout.marginHeight = 0;
+        targetLayout.horizontalSpacing = 8;
+        targetRow.setLayout(targetLayout);
+        label(targetRow, "Target patch", mutedTextColor);
+        patchTargetCombo = new Combo(targetRow, SWT.READ_ONLY);
+        styleCombo(patchTargetCombo);
+        patchTargetCombo.setToolTipText("Selecciona el miembro IBM i/editor al que se aplicará el diff. Auto usa el target detectado.");
+        patchTargetCombo.setItems(new String[] { "Auto / editor activo" });
+        patchTargetCombo.select(0);
+
         diffText = new StyledText(diffPanel, SWT.BORDER | SWT.MULTI | SWT.V_SCROLL | SWT.H_SCROLL);
         diffText.setBackground(inputColor);
         diffText.setForeground(textColor);
@@ -328,9 +355,15 @@ public class CodexView extends ViewPart implements CodexEventListener {
 
         Composite diffActions = buttonRow(diffPanel);
         Button apply = new Button(diffActions, SWT.PUSH);
-        apply.setText("Aceptar todo");
+        apply.setText("Aceptar target");
         styleButton(apply, true);
         apply.addListener(SWT.Selection, e -> applyLastPatch(false));
+
+        Button applyRouted = new Button(diffActions, SWT.PUSH);
+        applyRouted.setText("Aplicar por archivo");
+        applyRouted.setToolTipText("Para diffs multiarchivo: enruta cada sección al miembro IBM i que corresponda.");
+        styleButton(applyRouted, false);
+        applyRouted.addListener(SWT.Selection, e -> applyRoutedPatch(false));
 
         Button applyHunk = new Button(diffActions, SWT.PUSH);
         applyHunk.setText("Aceptar hunk");
@@ -451,14 +484,56 @@ public class CodexView extends ViewPart implements CodexEventListener {
             return;
         }
         addOrReplaceContext(ContextAttachment.editor(ctx));
+        registerPatchTarget(remoteTargetFromEditorContext(ctx));
         List<RemoteResourceDescriptor> descriptors = remoteResourceService.captureSelectionMetadata();
         for (RemoteResourceDescriptor d : descriptors) {
             if (d != null && !isSensitiveContext(d.name) && !isSensitiveContext(d.absolutePath)) {
                 addOrReplaceContext(ContextAttachment.remote(d));
+                registerPatchTarget(remoteResourceService.toRemoteEditTarget(d));
             }
         }
         updateContextLabel();
         appendSystemMessage("Contexto agregado: " + contextTitle(ctx));
+    }
+
+    public void addRemoteSelectionToPrompt() {
+        final List<RemoteResourceDescriptor> descriptors = remoteResourceService.captureSelectionMetadata();
+        if (descriptors == null || descriptors.isEmpty()) {
+            appendSystemMessage("No hay recursos RSE/QSYS seleccionados para adjuntar.");
+            return;
+        }
+        appendSystemMessage("Leyendo selección RSE/QSYS desde RDi...");
+        new Thread(() -> {
+            List<ContextAttachment> attachments = new ArrayList<>();
+            int readMembers = 0;
+            for (RemoteResourceDescriptor descriptor : descriptors) {
+                if (descriptor == null || isSensitiveContext(descriptor.name) || isSensitiveContext(descriptor.absolutePath)) {
+                    continue;
+                }
+                RemoteEditTarget target = remoteResourceService.toRemoteEditTarget(descriptor);
+                if (target != null && target.isComplete()) {
+                    IbmiObjectLookupService.LookupResult lookup = ibmiLookupService.readTarget(target);
+                    if (lookup.target != null) target = lookup.target;
+                    if (target.baseHash == null && lookup.target != null) target.baseHash = lookup.target.baseHash;
+                    String block = lookup.hasContext() ? lookup.contextBlock : descriptor.toPromptContext();
+                    attachments.add(ContextAttachment.remoteSource(descriptor, block, target));
+                    if (block.contains("<fuente_ibmi>")) readMembers++;
+                } else {
+                    attachments.add(ContextAttachment.remote(descriptor));
+                }
+            }
+            final int addedMembers = readMembers;
+            async(() -> {
+                for (ContextAttachment attachment : attachments) {
+                    addOrReplaceContext(attachment);
+                    registerPatchTarget(attachment.remoteTarget);
+                }
+                updateContextLabel();
+                refreshDiagnostics();
+                appendSystemMessage("Selección RSE agregada: " + attachments.size()
+                        + " recurso(s), " + addedMembers + " miembro(s) leído(s) en vivo.");
+            });
+        }, "codex-rdi-rse-selection").start();
     }
 
     public void sendPrompt() {
@@ -471,7 +546,8 @@ public class CodexView extends ViewPart implements CodexEventListener {
         final String selectedEffort = effortCombo.getText();
         final List<ContextAttachment> contextSnapshot = snapshotContextAttachments();
         lastTurnBaseHash = baseHashForContext(contextSnapshot);
-        RemoteEditTarget contextTarget = remoteTargetForContexts(contextSnapshot);
+        replacePatchTargets(remoteTargetsForContexts(contextSnapshot));
+        RemoteEditTarget contextTarget = firstPatchTarget();
         lastRemoteEditTarget = contextTarget;
         if (lastRemoteEditTarget != null) {
             if (lastTurnBaseHash == null || lastTurnBaseHash.isBlank()) lastTurnBaseHash = contextTarget.baseHash;
@@ -495,6 +571,7 @@ public class CodexView extends ViewPart implements CodexEventListener {
                     lastIbmiLookupSummary = ibmiLookup.summary;
                     if (ibmiLookup.target != null) {
                         lastRemoteEditTarget = ibmiLookup.target;
+                        registerPatchTarget(ibmiLookup.target);
                         if (ibmiLookup.target.baseHash != null && !ibmiLookup.target.baseHash.isBlank()) {
                             lastTurnBaseHash = ibmiLookup.target.baseHash;
                         }
@@ -516,7 +593,12 @@ public class CodexView extends ViewPart implements CodexEventListener {
     private void captureContextMirrors(String threadId, List<ContextAttachment> contexts) {
         if (contexts == null || contexts.isEmpty()) return;
         for (ContextAttachment context : contexts) {
-            captureActiveEditorMirror(threadId, context.editorContext);
+            if (context == null) continue;
+            if (context.editorContext != null) {
+                captureActiveEditorMirror(threadId, context.editorContext);
+            } else if (context.remoteTarget != null) {
+                captureRemoteSourceMirror(threadId, context);
+            }
         }
     }
 
@@ -544,6 +626,39 @@ public class CodexView extends ViewPart implements CodexEventListener {
         }
     }
 
+    private void captureRemoteSourceMirror(String threadId, ContextAttachment context) {
+        try {
+            if (context == null || context.remoteTarget == null) return;
+            String content = extractTaggedContent(context.promptBlock, "fuente_ibmi");
+            if (content == null) return;
+            RemoteEditTarget target = context.remoteTarget;
+            RemoteMirrorMetadata meta = new RemoteMirrorMetadata();
+            meta.originKind = "RSE_SELECTED_SOURCE";
+            meta.connection = target.connectionHint;
+            meta.host = target.host;
+            meta.library = target.library;
+            meta.sourcePhysicalFile = target.sourceFile;
+            meta.member = target.member;
+            meta.sourceType = target.sourceType;
+            meta.encoding = target.encoding;
+            meta.ccsid = target.ccsid;
+            meta.baseHash = CodexWorkspaceManager.sha256(content);
+            workspaceManager.writeEditorMirror(threadId, target.displayName(), content, meta);
+        } catch (Exception e) {
+            onError("No se pudo crear mirror de la selección RSE", e);
+        }
+    }
+
+    private String extractTaggedContent(String text, String tag) {
+        if (text == null || tag == null || tag.isBlank()) return null;
+        String open = "<" + tag + ">";
+        String close = "</" + tag + ">";
+        int start = text.indexOf(open);
+        int end = text.indexOf(close);
+        if (start < 0 || end <= start) return null;
+        return text.substring(start + open.length(), end).replaceFirst("^\\R", "").replaceFirst("\\R$", "");
+    }
+
     private String buildModePrompt(String userText, String mode, List<ContextAttachment> contexts, String ibmiLookupContext) {
         StringBuilder promptBuilder = new StringBuilder();
         if (contexts != null && !contexts.isEmpty()) {
@@ -560,12 +675,15 @@ public class CodexView extends ViewPart implements CodexEventListener {
             promptBuilder.append(ibmiLookupContext);
         }
         if (lastRemoteEditTarget != null && lastRemoteEditTarget.isComplete()) {
-            promptBuilder.append("Target remoto IBM i para diffs propuestos:\n")
-                    .append("- Miembro: ").append(lastRemoteEditTarget.displayName()).append('\n')
-                    .append("- Conexión/host: ").append(valueOrDefault(lastRemoteEditTarget.connectionHint, lastRemoteEditTarget.host)).append('\n')
-                    .append("- Tipo fuente: ").append(valueOrDefault(lastRemoteEditTarget.sourceType, "<desconocido>")).append('\n')
-                    .append("- Encoding/CCSID: ").append(valueOrDefault(lastRemoteEditTarget.encoding, lastRemoteEditTarget.ccsid)).append('\n')
-                    .append("- Regla: si propones cambios, entrégalos como unified diff para este miembro; el plugin aplicará el patch al IDocument tras revisión.\n\n");
+            promptBuilder.append("Targets remotos IBM i disponibles para diffs propuestos:\n");
+            for (RemoteEditTarget target : snapshotPatchTargets()) {
+                promptBuilder.append("- Miembro: ").append(target.displayName())
+                        .append(" | Conexión/host: ").append(valueOrDefault(target.connectionHint, target.host))
+                        .append(" | Tipo: ").append(valueOrDefault(target.sourceType, "<desconocido>"))
+                        .append(" | Encoding/CCSID: ").append(valueOrDefault(target.encoding, target.ccsid))
+                        .append('\n');
+            }
+            promptBuilder.append("- Regla: si propones cambios, entrégalos como unified diff con rutas reconocibles; el plugin aplicará cada patch al IDocument correcto tras revisión.\n\n");
         }
         promptBuilder.append(userText);
         String enrichedUserText = promptBuilder.toString();
@@ -585,6 +703,7 @@ public class CodexView extends ViewPart implements CodexEventListener {
         lastDiffBaseHash = null;
         lastTurnBaseHash = null;
         lastRemoteEditTarget = null;
+        clearPatchTargets();
         if (diffText != null && !diffText.isDisposed()) diffText.setText("");
         updateThreadLabel("creando...");
         appendSystemMessage("Creando nuevo thread Codex...");
@@ -618,11 +737,48 @@ public class CodexView extends ViewPart implements CodexEventListener {
             MessageDialog.openInformation(getSite().getShell(), "Codex RDi", "No hay patch para aplicar.");
             return;
         }
-        PatchApplyResult result = patchTargetAvailable()
-                ? patchService.applyToRemoteTarget(diff, save, lastDiffBaseHash, lastRemoteEditTarget)
-                : patchService.applyToActiveEditor(diff, save, lastDiffBaseHash);
+        RemoteEditTarget target = selectedPatchTarget();
+        String effectiveDiff = diffForTarget(diff, target);
+        if (effectiveDiff == null || effectiveDiff.isBlank()) {
+            MessageDialog.openWarning(getSite().getShell(), "Patch no aplicado",
+                    "El diff tiene varios archivos y ninguno coincide con el target seleccionado.");
+            return;
+        }
+        PatchApplyResult result = target != null && target.isComplete()
+                ? patchService.applyToRemoteTarget(effectiveDiff, save, firstNonBlank(target.baseHash, lastDiffBaseHash), target)
+                : patchService.applyToActiveEditor(effectiveDiff, save, lastDiffBaseHash);
         appendSystemMessage("[Patch] " + result.getMessage());
         if (!result.isSuccess()) MessageDialog.openWarning(getSite().getShell(), "Patch no aplicado", result.getMessage());
+    }
+
+    public void applyRoutedPatch(boolean save) {
+        String diff = lastDiff != null ? lastDiff : (diffText == null || diffText.isDisposed() ? "" : diffText.getText());
+        if (diff == null || diff.isBlank()) {
+            MessageDialog.openInformation(getSite().getShell(), "Codex RDi", "No hay patch para aplicar.");
+            return;
+        }
+        List<DiffFileSlice> slices = diffFileSplitter.split(diff);
+        if (slices.size() <= 1) {
+            applyLastPatch(save);
+            return;
+        }
+        int ok = 0;
+        List<String> failures = new ArrayList<>();
+        for (DiffFileSlice slice : slices) {
+            RemoteEditTarget target = targetForSlice(slice);
+            if (target == null || !target.isComplete()) {
+                failures.add(slice.displayPath() + ": sin target remoto compatible");
+                continue;
+            }
+            PatchApplyResult result = patchService.applyToRemoteTarget(slice.getDiffText(), save,
+                    firstNonBlank(target.baseHash, lastDiffBaseHash), target);
+            if (result.isSuccess()) ok++;
+            else failures.add(slice.displayPath() + ": " + result.getMessage());
+        }
+        String summary = "Routing multiarchivo: " + ok + "/" + slices.size() + " aplicado(s).";
+        if (!failures.isEmpty()) summary += " Fallos: " + String.join(" | ", failures);
+        appendSystemMessage("[Patch routing] " + summary);
+        if (!failures.isEmpty()) MessageDialog.openWarning(getSite().getShell(), "Routing incompleto", summary);
     }
 
     public void applySelectedHunk(boolean save) {
@@ -631,8 +787,9 @@ public class CodexView extends ViewPart implements CodexEventListener {
             MessageDialog.openInformation(getSite().getShell(), "Codex RDi", "Coloca el cursor dentro de un hunk @@ en Diff Review.");
             return;
         }
-        PatchApplyResult result = patchTargetAvailable()
-                ? patchService.applyToRemoteTarget(hunkPatch, save, lastDiffBaseHash, lastRemoteEditTarget)
+        RemoteEditTarget target = selectedPatchTarget();
+        PatchApplyResult result = target != null && target.isComplete()
+                ? patchService.applyToRemoteTarget(hunkPatch, save, firstNonBlank(target.baseHash, lastDiffBaseHash), target)
                 : patchService.applyToActiveEditor(hunkPatch, save, lastDiffBaseHash);
         appendSystemMessage("[Patch hunk] " + result.getMessage());
         if (!result.isSuccess()) MessageDialog.openWarning(getSite().getShell(), "Hunk no aplicado", result.getMessage());
@@ -656,6 +813,7 @@ public class CodexView extends ViewPart implements CodexEventListener {
         lastDiff = null;
         lastDiffBaseHash = null;
         lastRemoteEditTarget = null;
+        clearPatchTargets();
         if (diffText != null && !diffText.isDisposed()) diffText.setText("");
         appendSystemMessage("Patch rechazado completo.");
     }
@@ -692,6 +850,14 @@ public class CodexView extends ViewPart implements CodexEventListener {
                         .append(valueOrDefault(lastRemoteEditTarget.encoding, "<desconocido>")).append(" / ")
                         .append(valueOrDefault(lastRemoteEditTarget.ccsid, "<desconocido>")).append('\n');
                 sb.append("  Base hash target: ").append(lastRemoteEditTarget.baseHash == null ? "<no disponible>" : abbreviate(lastRemoteEditTarget.baseHash, 32)).append('\n');
+            }
+            List<RemoteEditTarget> targets = snapshotPatchTargets();
+            sb.append("Targets patch registrados: ").append(targets.size()).append('\n');
+            for (RemoteEditTarget target : targets) {
+                sb.append("  - ").append(target.displayName())
+                        .append(" | base ").append(target.baseHash == null ? "<n/d>" : abbreviate(target.baseHash, 12))
+                        .append(" | ").append(valueOrDefault(target.connectionHint, target.host))
+                        .append('\n');
             }
             sb.append("Contextos adjuntos: ").append(pendingContexts.size()).append('\n');
             if (!pendingContexts.isEmpty()) {
@@ -759,6 +925,7 @@ public class CodexView extends ViewPart implements CodexEventListener {
         }
         async(() -> {
             if (diffText != null && !diffText.isDisposed()) diffText.setText(diffReviewText(diff));
+            updatePatchTargetCombo();
         });
     }
 
@@ -850,8 +1017,13 @@ public class CodexView extends ViewPart implements CodexEventListener {
         sb.append("# Codex RDi Diff Review\n");
         sb.append("# Hunks: ").append(countHunks(diff)).append('\n');
         sb.append("# Base hash: ").append(lastDiffBaseHash == null ? "<no disponible>" : lastDiffBaseHash).append('\n');
-        sb.append("# Target: ").append(lastRemoteEditTarget == null ? "editor activo" : lastRemoteEditTarget.displayName()).append('\n');
-        sb.append("# Puedes aceptar todo, aceptar hunk actual, rechazar hunk o copiar el patch.\n\n");
+        sb.append("# Target actual: ").append(lastRemoteEditTarget == null ? "editor activo" : lastRemoteEditTarget.displayName()).append('\n');
+        List<DiffFileSlice> slices = diffFileSplitter.split(diff);
+        sb.append("# Archivos en diff: ").append(slices.size()).append('\n');
+        for (DiffFileSlice slice : slices) {
+            sb.append("#   - ").append(slice.displayPath()).append(" (hunks: ").append(slice.getHunkCount()).append(")\n");
+        }
+        sb.append("# Puedes aceptar target, aplicar por archivo, aceptar hunk, rechazar hunk o copiar el patch.\n\n");
         sb.append(diff);
         return sb.toString();
     }
@@ -995,17 +1167,22 @@ public class CodexView extends ViewPart implements CodexEventListener {
             if (context != null && context.editorContext != null && context.editorContext.content != null) {
                 return CodexWorkspaceManager.sha256(context.editorContext.content);
             }
+            if (context != null && context.remoteTarget != null && context.remoteTarget.baseHash != null) {
+                return context.remoteTarget.baseHash;
+            }
         }
         return null;
     }
 
-    private RemoteEditTarget remoteTargetForContexts(List<ContextAttachment> contexts) {
-        if (contexts == null) return null;
+    private List<RemoteEditTarget> remoteTargetsForContexts(List<ContextAttachment> contexts) {
+        List<RemoteEditTarget> targets = new ArrayList<>();
+        if (contexts == null) return targets;
         for (ContextAttachment context : contexts) {
             RemoteEditTarget target = remoteTargetFromEditorContext(context == null ? null : context.editorContext);
-            if (target != null && target.isComplete()) return target;
+            if (target == null && context != null) target = context.remoteTarget;
+            if (target != null && target.isComplete()) targets.add(target);
         }
-        return null;
+        return targets;
     }
 
     /** Construye un descriptor remoto desde la metadata del editor LPEX/RSE activo. */
@@ -1045,10 +1222,6 @@ public class CodexView extends ViewPart implements CodexEventListener {
         return target;
     }
 
-    private boolean patchTargetAvailable() {
-        return lastRemoteEditTarget != null && lastRemoteEditTarget.isComplete();
-    }
-
     private String hostFromTooltip(String tooltip) {
         if (tooltip == null) return null;
         int colon = tooltip.indexOf(':');
@@ -1061,6 +1234,7 @@ public class CodexView extends ViewPart implements CodexEventListener {
         pendingContexts.clear();
         lastRemoteEditTarget = null;
         lastTurnBaseHash = null;
+        clearPatchTargets();
         updateContextLabel();
         refreshDiagnostics();
         appendSystemMessage("Contexto limpiado.");
@@ -1193,6 +1367,127 @@ public class CodexView extends ViewPart implements CodexEventListener {
         return value == null || value.isBlank() ? fallback : value;
     }
 
+    private String firstNonBlank(String... values) {
+        if (values == null) return "";
+        for (String value : values) {
+            if (value != null && !value.isBlank()) return value;
+        }
+        return "";
+    }
+
+    private void replacePatchTargets(List<RemoteEditTarget> targets) {
+        synchronized (remoteEditTargets) {
+            remoteEditTargets.clear();
+            if (targets != null) {
+                Map<String, RemoteEditTarget> unique = new LinkedHashMap<>();
+                for (RemoteEditTarget target : targets) {
+                    if (target != null && target.isComplete()) unique.put(target.identityKey(), target.copy());
+                }
+                remoteEditTargets.addAll(unique.values());
+            }
+        }
+        updatePatchTargetCombo();
+    }
+
+    private void registerPatchTarget(RemoteEditTarget target) {
+        if (target == null || !target.isComplete()) return;
+        synchronized (remoteEditTargets) {
+            for (int i = 0; i < remoteEditTargets.size(); i++) {
+                if (Objects.equals(remoteEditTargets.get(i).identityKey(), target.identityKey())) {
+                    remoteEditTargets.set(i, target.copy());
+                    if (lastRemoteEditTarget == null) lastRemoteEditTarget = target.copy();
+                    updatePatchTargetCombo();
+                    return;
+                }
+            }
+            remoteEditTargets.add(target.copy());
+        }
+        if (lastRemoteEditTarget == null) lastRemoteEditTarget = target.copy();
+        updatePatchTargetCombo();
+    }
+
+    private void clearPatchTargets() {
+        synchronized (remoteEditTargets) {
+            remoteEditTargets.clear();
+        }
+        updatePatchTargetCombo();
+    }
+
+    private RemoteEditTarget firstPatchTarget() {
+        synchronized (remoteEditTargets) {
+            return remoteEditTargets.isEmpty() ? null : remoteEditTargets.get(0).copy();
+        }
+    }
+
+    private List<RemoteEditTarget> snapshotPatchTargets() {
+        synchronized (remoteEditTargets) {
+            List<RemoteEditTarget> copy = new ArrayList<>();
+            for (RemoteEditTarget target : remoteEditTargets) copy.add(target.copy());
+            return copy;
+        }
+    }
+
+    private void updatePatchTargetCombo() {
+        async(() -> {
+            if (patchTargetCombo == null || patchTargetCombo.isDisposed()) return;
+            List<RemoteEditTarget> targets = snapshotPatchTargets();
+            String selectedKey = null;
+            int selectedIndex = patchTargetCombo.getSelectionIndex();
+            if (selectedIndex > 0 && selectedIndex - 1 < targets.size()) {
+                selectedKey = targets.get(selectedIndex - 1).identityKey();
+            } else if (lastRemoteEditTarget != null) {
+                selectedKey = lastRemoteEditTarget.identityKey();
+            }
+            String[] items = new String[targets.size() + 1];
+            items[0] = "Auto / editor activo";
+            int newSelection = 0;
+            for (int i = 0; i < targets.size(); i++) {
+                RemoteEditTarget target = targets.get(i);
+                items[i + 1] = target.displayName();
+                if (selectedKey != null && selectedKey.equals(target.identityKey())) newSelection = i + 1;
+            }
+            patchTargetCombo.setItems(items);
+            patchTargetCombo.select(Math.max(0, Math.min(newSelection, items.length - 1)));
+            patchTargetCombo.getParent().layout(true, true);
+        });
+    }
+
+    private RemoteEditTarget selectedPatchTarget() {
+        if (patchTargetCombo != null && !patchTargetCombo.isDisposed()) {
+            int index = patchTargetCombo.getSelectionIndex();
+            if (index > 0) {
+                List<RemoteEditTarget> targets = snapshotPatchTargets();
+                if (index - 1 < targets.size()) return targets.get(index - 1);
+            }
+        }
+        return lastRemoteEditTarget == null ? null : lastRemoteEditTarget.copy();
+    }
+
+    private String diffForTarget(String diff, RemoteEditTarget target) {
+        String clean = diffFileSplitter.stripReviewHeader(diff);
+        if (target == null || !target.isComplete()) return clean;
+        List<DiffFileSlice> slices = diffFileSplitter.split(clean);
+        if (slices.size() <= 1) return clean;
+        for (DiffFileSlice slice : slices) {
+            if (target.matchesDiffPath(slice.getNewPath()) || target.matchesDiffPath(slice.getOldPath()) || target.matchesDiffPath(slice.displayPath())) {
+                return slice.getDiffText();
+            }
+        }
+        return null;
+    }
+
+    private RemoteEditTarget targetForSlice(DiffFileSlice slice) {
+        if (slice == null) return null;
+        RemoteEditTarget match = null;
+        for (RemoteEditTarget target : snapshotPatchTargets()) {
+            if (target.matchesDiffPath(slice.getNewPath()) || target.matchesDiffPath(slice.getOldPath()) || target.matchesDiffPath(slice.displayPath())) {
+                if (match != null) return null; // Ambiguo: preferimos bloquear antes que tocar el miembro equivocado.
+                match = target;
+            }
+        }
+        return match;
+    }
+
     private void initTheme(Display display) {
         bgColor = new Color(display, 14, 18, 16);
         panelColor = new Color(display, 21, 29, 25);
@@ -1241,12 +1536,15 @@ public class CodexView extends ViewPart implements CodexEventListener {
         final String label;
         final String promptBlock;
         final ActiveEditorContext editorContext;
+        final RemoteEditTarget remoteTarget;
 
-        private ContextAttachment(String key, String label, String promptBlock, ActiveEditorContext editorContext) {
+        private ContextAttachment(String key, String label, String promptBlock,
+                ActiveEditorContext editorContext, RemoteEditTarget remoteTarget) {
             this.key = key;
             this.label = label;
             this.promptBlock = promptBlock;
             this.editorContext = editorContext;
+            this.remoteTarget = remoteTarget;
         }
 
         static ContextAttachment editor(ActiveEditorContext ctx) {
@@ -1255,14 +1553,22 @@ public class CodexView extends ViewPart implements CodexEventListener {
             String location = ctx.remote ? "remoto" : (ctx.local ? "local" : "editor");
             String key = "editor:" + (ctx.tooltip == null || ctx.tooltip.isBlank() ? title : ctx.tooltip);
             String label = title + " [" + language + ", " + location + "]";
-            return new ContextAttachment(key, label, ctx.toPromptContext(), ctx);
+            return new ContextAttachment(key, label, ctx.toPromptContext(), ctx, null);
         }
 
         static ContextAttachment remote(RemoteResourceDescriptor descriptor) {
             String name = descriptor.name == null || descriptor.name.isBlank() ? descriptor.absolutePath : descriptor.name;
             String key = "remote:" + (descriptor.absolutePath == null ? name : descriptor.absolutePath);
             String label = name + " [RSE]";
-            return new ContextAttachment(key, label, descriptor.toPromptContext(), null);
+            return new ContextAttachment(key, label, descriptor.toPromptContext(), null, null);
+        }
+
+        static ContextAttachment remoteSource(RemoteResourceDescriptor descriptor, String promptBlock, RemoteEditTarget target) {
+            String name = target == null ? (descriptor.name == null ? "<RSE>" : descriptor.name) : target.displayName();
+            String key = "remote-source:" + name;
+            String suffix = promptBlock != null && promptBlock.contains("<fuente_ibmi>") ? " [IBM i leído]" : " [RSE/QSYS]";
+            String label = name + suffix;
+            return new ContextAttachment(key, label, promptBlock, null, target);
         }
     }
 }

@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.1.9
+
+- Routing multiarchivo de unified diff:
+  - nuevo `DiffFileSplitter` y `DiffFileSlice` para separar patches por archivo sin depender del filesystem local;
+  - `Diff Review` ahora muestra archivos/hunks detectados;
+  - selector `Target patch` para elegir explícitamente el miembro IBM i/editor destino;
+  - botón `Aplicar por archivo` para enrutar cada sección del diff al `RemoteEditTarget` compatible.
+- Integración RSE/QSYS reforzada:
+  - nuevo botón `＋ Selección RSE` para adjuntar recursos seleccionados en Remote Systems sin requerir que el editor esté activo;
+  - si la selección es un miembro QSYS, se intenta leer contenido real vía `IBMiConnection`/RDi y se adjunta como contexto vivo;
+  - los miembros seleccionados se registran como targets editables para patches posteriores.
+- Mirrors por thread mejorados:
+  - las fuentes leídas desde selección RSE se escriben en `remote-mirrors/` con metadata IBM i completa;
+  - se conserva `library`, `sourcePhysicalFile`, `member`, `sourceType`, `host`, `connection`, `encoding/CCSID` y `baseHash`.
+- `RemoteResourceDescriptor` ahora modela explícitamente `sourceFile`, `member` y `ccsid`.
+- `RemoteEditTarget` ahora soporta `identityKey()`, `copy()` y matching de rutas de diff estilo `LIB/SRCFILE(MBR)`, `/QSYS.LIB/...` o nombre de miembro.
+- Diagnóstico ampliado con lista de targets patch registrados y base hash resumido.
+
 ## 0.1.8
 
 - Propagación de target remoto IBM i mediante `RemoteEditTarget` desde `IbmiObjectLookupService` / `IbmiSourceMemberService` hacia `CodexView`.
