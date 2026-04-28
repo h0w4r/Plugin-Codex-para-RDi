@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<feature
+      id="com.chriskirsch.codex.rdi.feature"
+      label="Codex para IBM RDi"
+      version="0.1.8.qualifier"
+      provider-name="ChrisKirsch">
+
+   <description>
+      Integra Codex con IBM Rational Developer for i usando codex app-server, RSE y LPEX.
+   </description>
+
+   <copyright>
+      Copyright 2026 ChrisKirsch.
+   </copyright>
+
+   <plugin
+         id="com.chriskirsch.codex.rdi"
+         download-size="0"
+         install-size="0"
+         version="0.0.0"
+         unpack="false"/>
+</feature>
+
+
+
+
+
+
+

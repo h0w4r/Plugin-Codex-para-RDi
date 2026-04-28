@@ -1,0 +1,18 @@
+# Build Tycho/Maven
+target/
+**/target/
+
+# Verificaciones locales
+.compile-check/
+.javac.args
+
+# IDE/OS
+.metadata/
+.project
+.classpath
+.settings/
+.DS_Store
+Thumbs.db
+
+# Workspace runtime del plugin
+.codex-rdi/

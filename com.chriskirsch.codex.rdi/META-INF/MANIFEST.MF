@@ -1,0 +1,50 @@
+Manifest-Version: 1.0
+Bundle-ManifestVersion: 2
+Bundle-Name: Codex para IBM RDi
+Bundle-SymbolicName: com.chriskirsch.codex.rdi;singleton:=true
+Bundle-Version: 0.1.8.qualifier
+Bundle-Activator: com.chriskirsch.codex.rdi.Activator
+Bundle-Vendor: ChrisKirsch
+Bundle-RequiredExecutionEnvironment: JavaSE-17
+Bundle-ActivationPolicy: lazy
+Automatic-Module-Name: com.chriskirsch.codex.rdi
+Require-Bundle: org.eclipse.core.runtime,
+ org.eclipse.core.resources,
+ org.eclipse.core.filesystem,
+ org.eclipse.ui,
+ org.eclipse.ui.ide,
+ org.eclipse.ui.workbench.texteditor,
+ org.eclipse.jface,
+ org.eclipse.jface.text,
+ org.eclipse.swt,
+ org.eclipse.compare,
+ org.eclipse.equinox.security;resolution:=optional,
+ org.eclipse.rse.core;resolution:=optional,
+ org.eclipse.rse.services;resolution:=optional,
+ org.eclipse.rse.subsystems.files.core;resolution:=optional,
+ org.eclipse.rse.files.ui;resolution:=optional,
+ org.eclipse.rse.ui;resolution:=optional,
+ com.ibm.lpex;resolution:=optional,
+ com.ibm.etools.systems.editor;resolution:=optional,
+ com.ibm.etools.iseries.services.qsys;resolution:=optional,
+ com.ibm.etools.iseries.services.ifs;resolution:=optional,
+ com.ibm.etools.iseries.subsystems.qsys;resolution:=optional,
+ com.ibm.etools.iseries.subsystems.ifs;resolution:=optional
+Import-Package: org.osgi.framework
+Export-Package: com.chriskirsch.codex.rdi,
+ com.chriskirsch.codex.rdi.actions,
+ com.chriskirsch.codex.rdi.codex,
+ com.chriskirsch.codex.rdi.diagnostics,
+ com.chriskirsch.codex.rdi.diff,
+ com.chriskirsch.codex.rdi.handlers,
+ com.chriskirsch.codex.rdi.preferences,
+ com.chriskirsch.codex.rdi.rdi,
+ com.chriskirsch.codex.rdi.views,
+ com.chriskirsch.codex.rdi.workspace
+
+
+
+
+
+
+

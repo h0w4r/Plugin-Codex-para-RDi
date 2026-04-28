@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<?eclipse version="3.4"?>
+<plugin>
+  <extension point="org.eclipse.ui.views">
+    <category id="com.chriskirsch.codex.rdi.category" name="Codex"/>
+    <view
+      id="com.chriskirsch.codex.rdi.views.codexView"
+      name="Codex"
+      category="com.chriskirsch.codex.rdi.category"
+      class="com.chriskirsch.codex.rdi.views.CodexView"
+      icon="icons/codex16.svg"/>
+  </extension>
+
+  <extension point="org.eclipse.ui.preferencePages">
+    <page
+      id="com.chriskirsch.codex.rdi.preferences.codexPreferencePage"
+      name="Codex para RDi"
+      class="com.chriskirsch.codex.rdi.preferences.CodexPreferencePage"/>
+  </extension>
+
+  <extension point="org.eclipse.ui.commands">
+    <category
+      id="com.chriskirsch.codex.rdi.commands.category"
+      name="Codex para RDi"
+      description="Comandos del plugin Codex para IBM RDi"/>
+    <command id="com.chriskirsch.codex.rdi.commands.openCodex" name="Abrir Codex" categoryId="com.chriskirsch.codex.rdi.commands.category"/>
+    <command id="com.chriskirsch.codex.rdi.commands.newThread" name="Nuevo thread Codex" categoryId="com.chriskirsch.codex.rdi.commands.category"/>
+    <command id="com.chriskirsch.codex.rdi.commands.addSelection" name="Agregar selección a Codex" categoryId="com.chriskirsch.codex.rdi.commands.category"/>
+    <command id="com.chriskirsch.codex.rdi.commands.applyPatch" name="Aplicar último patch Codex" categoryId="com.chriskirsch.codex.rdi.commands.category"/>
+    <command id="com.chriskirsch.codex.rdi.commands.togglePlanMode" name="Alternar modo Plan" categoryId="com.chriskirsch.codex.rdi.commands.category"/>
+  </extension>
+
+  <extension point="org.eclipse.ui.handlers">
+    <handler commandId="com.chriskirsch.codex.rdi.commands.openCodex" class="com.chriskirsch.codex.rdi.handlers.OpenCodexViewHandler"/>
+    <handler commandId="com.chriskirsch.codex.rdi.commands.newThread" class="com.chriskirsch.codex.rdi.handlers.NewThreadHandler"/>
+    <handler commandId="com.chriskirsch.codex.rdi.commands.addSelection" class="com.chriskirsch.codex.rdi.handlers.AddSelectionHandler"/>
+    <handler commandId="com.chriskirsch.codex.rdi.commands.applyPatch" class="com.chriskirsch.codex.rdi.handlers.ApplyPatchHandler"/>
+    <handler commandId="com.chriskirsch.codex.rdi.commands.togglePlanMode" class="com.chriskirsch.codex.rdi.handlers.TogglePlanModeHandler"/>
+  </extension>
+
+  <extension point="org.eclipse.ui.menus">
+    <menuContribution locationURI="menu:org.eclipse.ui.main.menu?after=additions">
+      <menu id="com.chriskirsch.codex.rdi.menu" label="Codex">
+        <command commandId="com.chriskirsch.codex.rdi.commands.openCodex" label="Abrir Codex" style="push"/>
+        <command commandId="com.chriskirsch.codex.rdi.commands.newThread" label="Nuevo thread" style="push"/>
+        <separator name="context" visible="true"/>
+        <command commandId="com.chriskirsch.codex.rdi.commands.addSelection" label="Agregar selección/editor activo" style="push"/>
+        <command commandId="com.chriskirsch.codex.rdi.commands.applyPatch" label="Aplicar último patch al editor" style="push"/>
+        <command commandId="com.chriskirsch.codex.rdi.commands.togglePlanMode" label="Modo Plan" style="push"/>
+      </menu>
+    </menuContribution>
+    <menuContribution locationURI="popup:org.eclipse.ui.popup.any?after=additions">
+      <command commandId="com.chriskirsch.codex.rdi.commands.addSelection" label="Codex: agregar selección/editor" style="push"/>
+      <command commandId="com.chriskirsch.codex.rdi.commands.openCodex" label="Codex: abrir panel" style="push"/>
+    </menuContribution>
+  </extension>
+
+  <extension point="org.eclipse.ui.bindings">
+    <key commandId="com.chriskirsch.codex.rdi.commands.openCodex" contextId="org.eclipse.ui.contexts.window" schemeId="org.eclipse.ui.defaultAcceleratorConfiguration" sequence="M1+M2+C"/>
+  </extension>
+
+  <!-- Integración específica con el menú Source del Remote Systems LPEX Editor. -->
+  <extension point="com.ibm.etools.systems.editor.editorActions">
+    <editorContribution id="com.chriskirsch.codex.rdi.lpex.generic">
+      <action
+        id="com.chriskirsch.codex.rdi.lpex.addSelection"
+        label="Codex: agregar selección/editor"
+        tooltip="Enviar el contexto del fuente activo a Codex"
+        menubarPath="group.additions"
+        toolbarPath="additions"
+        icon="icons/codex16.svg"
+        class="com.chriskirsch.codex.rdi.actions.CodexEditorActionDelegate"
+        definitionId="com.chriskirsch.codex.rdi.commands.addSelection"/>
+    </editorContribution>
+    <editorContribution id="com.chriskirsch.codex.rdi.lpex.rpgle" parserName="ILErpg">
+      <action id="com.chriskirsch.codex.rdi.lpex.rpgle.addSelection" label="Codex: analizar RPGLE" tooltip="Enviar fuente RPGLE a Codex" menubarPath="group.additions" toolbarPath="additions" icon="icons/codex16.svg" class="com.chriskirsch.codex.rdi.actions.CodexEditorActionDelegate" definitionId="com.chriskirsch.codex.rdi.commands.addSelection"/>
+    </editorContribution>
+    <editorContribution id="com.chriskirsch.codex.rdi.lpex.cl" parserName="CL">
+      <action id="com.chriskirsch.codex.rdi.lpex.cl.addSelection" label="Codex: analizar CL" tooltip="Enviar fuente CL a Codex" menubarPath="group.additions" toolbarPath="additions" icon="icons/codex16.svg" class="com.chriskirsch.codex.rdi.actions.CodexEditorActionDelegate" definitionId="com.chriskirsch.codex.rdi.commands.addSelection"/>
+    </editorContribution>
+    <editorContribution id="com.chriskirsch.codex.rdi.lpex.cobol" parserName="COBOL">
+      <action id="com.chriskirsch.codex.rdi.lpex.cobol.addSelection" label="Codex: analizar COBOL" tooltip="Enviar fuente COBOL a Codex" menubarPath="group.additions" toolbarPath="additions" icon="icons/codex16.svg" class="com.chriskirsch.codex.rdi.actions.CodexEditorActionDelegate" definitionId="com.chriskirsch.codex.rdi.commands.addSelection"/>
+    </editorContribution>
+  </extension>
+</plugin>
+
+

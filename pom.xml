@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+
+  <groupId>com.chriskirsch.codex.rdi</groupId>
+  <artifactId>com.chriskirsch.codex.rdi.parent</artifactId>
+  <version>0.1.8-SNAPSHOT</version>
+  <packaging>pom</packaging>
+
+  <name>Codex para IBM RDi - Parent</name>
+
+  <properties>
+    <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+    <tycho.version>4.0.8</tycho.version>
+    <java.release>17</java.release>
+  </properties>
+
+  <modules>
+    <module>com.chriskirsch.codex.rdi.target</module>
+    <module>com.chriskirsch.codex.rdi</module>
+    <module>com.chriskirsch.codex.rdi.feature</module>
+    <module>com.chriskirsch.codex.rdi.repository</module>
+  </modules>
+
+  <build>
+    <pluginManagement>
+      <plugins>
+        <plugin>
+          <groupId>org.eclipse.tycho</groupId>
+          <artifactId>tycho-maven-plugin</artifactId>
+          <version>${tycho.version}</version>
+          <extensions>true</extensions>
+        </plugin>
+        <plugin>
+          <groupId>org.eclipse.tycho</groupId>
+          <artifactId>target-platform-configuration</artifactId>
+          <version>${tycho.version}</version>
+          <configuration>
+            <target>
+              <artifact>
+                <groupId>com.chriskirsch.codex.rdi</groupId>
+                <artifactId>com.chriskirsch.codex.rdi.target</artifactId>
+                <version>${project.version}</version>
+              </artifact>
+            </target>
+            <environments>
+              <environment>
+                <os>win32</os>
+                <ws>win32</ws>
+                <arch>x86_64</arch>
+              </environment>
+            </environments>
+          </configuration>
+        </plugin>
+        <plugin>
+          <groupId>org.eclipse.tycho</groupId>
+          <artifactId>tycho-compiler-plugin</artifactId>
+          <version>${tycho.version}</version>
+          <configuration>
+            <release>${java.release}</release>
+            <encoding>UTF-8</encoding>
+            <showWarnings>true</showWarnings>
+          </configuration>
+        </plugin>
+      </plugins>
+    </pluginManagement>
+    <plugins>
+      <plugin>
+        <groupId>org.eclipse.tycho</groupId>
+        <artifactId>tycho-maven-plugin</artifactId>
+      </plugin>
+    </plugins>
+  </build>
+</project>
+
+
+
+
+
+
+
+

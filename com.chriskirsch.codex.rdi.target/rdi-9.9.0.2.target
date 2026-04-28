@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<target name="IBM RDi 9.9.0.2" sequenceNumber="1">
+  <locations>
+    <location path="E:\INSTALADORES2\IBM_Rational_Developer_for_i_9.9\IBM Rational Developer for i" type="Directory"/>
+  </locations>
+</target>

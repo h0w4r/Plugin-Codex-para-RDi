@@ -1,0 +1,82 @@
+# Changelog
+
+## 0.1.8
+
+- Propagación de target remoto IBM i mediante `RemoteEditTarget` desde `IbmiObjectLookupService` / `IbmiSourceMemberService` hacia `CodexView`.
+- `RdiEditorPatchService` ahora puede aplicar patches a un miembro IBM i específico, no solo al editor activo:
+  - busca editores `SystemTextEditor` abiertos por biblioteca/source file/miembro;
+  - abre el miembro con `IBMiConnection.getMember` + `ISystemEditableRemoteObject.open` si aún no está abierto;
+  - aplica el diff al `IDocument` del editor RDi/LPEX correcto;
+  - mantiene guardado remoto bajo confirmación explícita.
+- `Diff Review` muestra el target remoto y usa el target al aceptar todo o aceptar hunk.
+- Diagnóstico muestra target remoto actual, conexión/host, tipo fuente, encoding/CCSID y hash base.
+- `ActiveEditorContextService` captura encoding/CCSID por propiedades RDi conocidas/reflexión de conexión.
+- `EncodingPolicyValidator` reforzado:
+  - mapeo de CCSID IBM i comunes a charsets Java (`37`, `500`, `1140..1149`, `1208`, etc.);
+  - bloqueo de tabs en fuentes fixed-sensitive (`RPG`, `RPGLE`, `COBOL`, `DDS`, `PF`, `LF`);
+  - bloqueo por longitud de línea y caracteres no representables en CCSID destino.
+- Metadata de mirrors enriquecida con biblioteca, source physical file, host, encoding/CCSID y base hash.
+- Se añadió `.gitignore` para excluir `target/`, `.compile-check/`, `.javac.args` y workspaces runtime.
+
+## 0.1.7
+
+- Se corrigió `scripts/verify-local.ps1`: ahora usa el `javac` de RDi, agrega `org.eclipse.rse.ui` al classpath y falla correctamente si `javac` devuelve error.
+- Nueva consulta IBM i/RSE ampliada en `IbmiObjectLookupService`:
+  - listar objetos/archivos de bibliotecas;
+  - listar miembros de source physical files;
+  - leer miembros con sintaxis `LIB/SRCFILE(MEMBER)` usando mirror temporal RDi;
+  - solicitar apertura de miembros en LPEX/RDi.
+- Nueva clase `IbmiSourceMemberService` para leer/abrir miembros fuente mediante `IBMiConnection.getMember` + `ISystemEditableRemoteObject`.
+- UI de chat migrada a cards SWT dentro de `ScrolledComposite`, más cercana al mockup y más responsive que el transcript plano.
+- `Diff Review` reforzado:
+  - base hash asociado al turno;
+  - validación de hash antes de aplicar;
+  - aceptar todo;
+  - aceptar hunk actual;
+  - rechazar hunk actual;
+  - rechazar todo;
+  - resumen de hunks/base hash en la pestaña.
+- Sandbox/approvals de Agent expuestos en preferencias:
+  - `agentApprovalPolicy`;
+  - `agentSandboxMode`;
+  - `allowNetworkAccess`.
+- Guard JSON-RPC básico para validar requests/notificaciones salientes antes de enviarlas al app-server.
+- Healthcheck periódico de app-server con reconexión automática si el proceso muere.
+- Diagnóstico ampliado con health summary, sandbox/approval/network y último base hash de diff.
+- Seguridad local reforzada con `SensitiveFileFilter` ampliado y `WorkspaceIgnorePolicy` para `.gitignore`, `.codexignore` y `.rdi-codexignore`.
+## 0.1.6
+
+- Prewarm automático del `codex app-server` y creación anticipada de thread para reducir la latencia del primer chat.
+- El prompt ahora envía con `Enter`; `Shift+Enter` conserva salto de línea.
+- Layout más responsive para panel angosto: controles modelo/esfuerzo/modo en filas, contexto en chips con acciones envueltas, composer vertical y botones de diff/diagnóstico con wrap.
+- Nueva integración real con IBM i vía APIs RDi/RSE/QSYS usando `IBMiConnection.listObjects`, sin depender solo de cache local del workspace.
+- Detección de preguntas tipo “qué archivos/objetos hay en la biblioteca QGPL” y agregado automático de contexto IBM i consultado en vivo al prompt de Codex.
+- Diagnóstico muestra la última consulta IBM i/RDi ejecutada.
+## 0.1.5
+
+- Rediseño visual de la vista `Codex` inspirado en el concepto entregado por Chris.
+- Nuevo tema oscuro con acentos verdes semi oscuros/oscuros en lugar de morado/magenta.
+- Cabecera con estado de hilo y `app-server` más visibles.
+- Controles compactos para modelo, effort y modo.
+- Barra de contexto con chips para editor activo y recursos RSE.
+- Composer inferior con botón principal de envío.
+- Transcript más legible con mensajes de sistema, usuario y Codex diferenciados.
+- `Diff Review` y `Diagnóstico` estilizados con el mismo tema.
+## 0.1.2
+
+- Scaffolding PDE/Tycho para RDi 9.9.0.2.
+- Vista Codex SWT/JFace con transcript, prompt, modos, modelo, reasoning effort, Diff Review y Diagnóstico.
+- Cliente `codex app-server` por JSON-RPC/JSONL.
+- Lifecycle local de proceso, `initialize`, `thread/start`, `turn/start` y eventos streaming.
+- Compatibilidad Codex CLI mínima `0.125.0` con generación/validación de schemas.
+- Integración RDi/LPEX/RSE para editor activo, selección, metadata remota/local y recursos RSE.
+- Workspace `.codex-rdi` por thread, mirrors locales y metadata de origen IBM i/IFS.
+- Parser unified diff, preview, apply al `IDocument`, dirty editor y revert último patch.
+- Validación básica de formato/longitud y protección frente a archivos sensibles.
+- Diagnóstico exportable ZIP.
+- Update site p2 offline ZIP.
+
+
+
+
+
