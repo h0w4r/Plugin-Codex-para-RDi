@@ -67,10 +67,18 @@ public class RemoteEditTarget {
         String mbr = normalize(member);
         String qsysPath = normalize("/QSYS.LIB/" + library + ".LIB/" + sourceFile + ".FILE/" + member + ".MBR");
         String traditional = normalize(library + "/" + sourceFile + "(" + member + ")");
+        boolean mentionsLibrary = candidate.contains(lib);
+        boolean mentionsSourceFile = candidate.contains(spf);
+        boolean mentionsMember = candidate.contains(mbr);
+        boolean appearsQualifiedWithAnotherLibrary = mentionsSourceFile
+                && candidate.contains("/")
+                && !mentionsLibrary
+                && candidate.indexOf(spf) > 0;
         return candidate.contains(qsysPath)
                 || candidate.contains(traditional)
-                || (candidate.contains(mbr) && (candidate.contains(spf) || candidate.contains(lib)))
-                || candidate.endsWith("/" + mbr)
+                || (mentionsMember && mentionsLibrary && mentionsSourceFile)
+                || (mentionsMember && mentionsSourceFile && !appearsQualifiedWithAnotherLibrary)
+                || (candidate.endsWith("/" + mbr) && !appearsQualifiedWithAnotherLibrary)
                 || candidate.equals(mbr);
     }
 

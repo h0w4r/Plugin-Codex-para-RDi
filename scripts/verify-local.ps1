@@ -65,6 +65,26 @@ $lines = @('--release','17','-encoding','UTF-8','-cp',('"' + $cp + '"'),'-d',('"
 if ($LASTEXITCODE -ne 0) { throw "javac falló con código $LASTEXITCODE. Revisa $argsFile" }
 Write-Host "Compilación javac OK: $out"
 
+$testSrcRoot = Join-Path $workspace 'com.chriskirsch.codex.rdi.tests\src'
+if (Test-Path $testSrcRoot) {
+  $testOut = Join-Path $workspace '.compile-check\test-classes'
+  New-Item -ItemType Directory -Force -Path $testOut | Out-Null
+  $testSources = Get-ChildItem -Path $testSrcRoot -Recurse -Filter *.java -File | ForEach-Object { $_.FullName.Replace('\','/') }
+  if ($testSources.Count -gt 0) {
+    $testArgsFile = Join-Path $workspace '.compile-check\javac-tests.args'
+    $testCp = $out.Replace('\','/')
+    $testLines = @('--release','17','-encoding','UTF-8','-cp',('"' + $testCp + '"'),'-d',('"' + $testOut.Replace('\','/') + '"')) + ($testSources | ForEach-Object { '"' + $_ + '"' })
+    [System.IO.File]::WriteAllLines($testArgsFile, $testLines, [System.Text.UTF8Encoding]::new($false))
+    & $javac ('@' + $testArgsFile)
+    if ($LASTEXITCODE -ne 0) { throw "javac de pruebas falló con código $LASTEXITCODE. Revisa $testArgsFile" }
+    $java = Join-Path $RdiRoot 'jdk\bin\java.exe'
+    if (!(Test-Path $java)) { $java = 'java' }
+    $runtimeCp = ($testOut.Replace('\','/') + ';' + $out.Replace('\','/'))
+    & $java -cp $runtimeCp com.chriskirsch.codex.rdi.tests.CodexRdiLocalTestRunner
+    if ($LASTEXITCODE -ne 0) { throw "Pruebas locales Codex RDi fallaron con código $LASTEXITCODE" }
+  }
+}
+
 Push-Location $workspace
 try {
     .\mvnw.cmd clean verify

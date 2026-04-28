@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.2.0
+
+- Se eleva la línea de versión a `0.2.0` porque ya cruza el umbral de integración editor/RSE con endurecimiento operativo.
+- Nuevo `PatchRoutingPlanner`:
+  - genera un plan por archivo de diff;
+  - marca rutas `RESOLVED`, `AMBIGUOUS` o `UNRESOLVED`;
+  - bloquea `Aplicar por archivo` si un slice del diff es ambiguo o no tiene target remoto compatible;
+  - expone resumen de routing en `Diff Review` y `Diagnóstico`.
+- `RemoteEditTarget.matchesDiffPath` ahora evita falsos positivos cuando el diff trae una biblioteca explícita distinta.
+- `CodexView`:
+  - usa el planificador de routing para aplicación multiarchivo;
+  - muestra reporte de routing por diff;
+  - mejora la cabecera para resistir paneles angostos sin truncar estado/hilo de forma agresiva.
+- Verificación local automatizada:
+  - nuevo runner `CodexRdiLocalTestRunner`;
+  - pruebas para `DiffFileSplitter`, `DocumentPatchApplier`, `RemoteEditTarget`, `PatchRoutingPlanner` y `EncodingPolicyValidator`;
+  - `scripts/verify-local.ps1` compila y ejecuta estas pruebas antes de empaquetar con Tycho.
+
 ## 0.1.9
 
 - Routing multiarchivo de unified diff:

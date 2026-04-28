@@ -173,7 +173,7 @@ public class CodexAppServerClient {
         Map<String, Object> clientInfo = new LinkedHashMap<>();
         clientInfo.put("name", "codex-rdi");
         clientInfo.put("title", "Codex para IBM RDi");
-        clientInfo.put("version", "0.1.9");
+        clientInfo.put("version", "0.2.0");
         params.put("clientInfo", clientInfo);
         Map<String, Object> capabilities = new LinkedHashMap<>();
         capabilities.put("experimentalApi", Boolean.TRUE);

@@ -2,7 +2,7 @@
 <feature
       id="com.chriskirsch.codex.rdi.feature"
       label="Codex para IBM RDi"
-      version="0.1.9.qualifier"
+      version="0.2.0.qualifier"
       provider-name="ChrisKirsch">
 
    <description>

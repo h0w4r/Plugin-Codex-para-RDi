@@ -4,7 +4,7 @@ Plugin Eclipse/RDi para integrar Codex dentro de IBM Rational Developer for i 9.
 
 ## Estado
 
-Implementación `0.1.9` orientada a integración remota IBM i/RSE más seria y routing multiarchivo de patches:
+Implementación `0.2.0` orientada a integración remota IBM i/RSE más seria, routing multiarchivo endurecido y verificación local automatizada:
 
 - Vista SWT/JFace `Codex` con Chat/Plan/Agent, modelo, reasoning effort y cards de conversación.
 - Cliente JSON-RPC/JSONL para `codex app-server` con guard básico de protocolo.
@@ -16,8 +16,10 @@ Implementación `0.1.9` orientada a integración remota IBM i/RSE más seria y r
 - Lectura puntual de miembros `LIB/SRCFILE(MEMBER)` mediante mirror temporal RDi.
 - Workspace aislado `.codex-rdi/threads/<thread-id>/...` con mirrors y metadata.
 - Diff Review con base hash, selector de target, routing multiarchivo, aceptar/rechazar hunks, aplicación al `IDocument`, dirty editor y revert.
+- Planificador de routing (`PatchRoutingPlanner`) que bloquea diffs ambiguos o sin target antes de tocar buffers remotos.
 - Target remoto IBM i propagado desde consultas/editores RSE para aplicar patches sobre el miembro correcto, abriéndolo en LPEX si hace falta.
 - Validación reforzada de CCSID/encoding y columnas sensibles para RPG/RPGLE/COBOL/DDS/PF/LF.
+- Runner de pruebas local para parser diff, aplicación de hunks, matching de targets, routing multiarchivo y validación CCSID/formato.
 - Preferencias para sandbox/approvals/red del modo Agent.
 - Diagnóstico exportable con logs redactados, healthcheck y estado app-server.
 - Update site p2 offline ZIP mediante Tycho.
@@ -38,7 +40,7 @@ Validación adicional con `javac` contra bundles RDi:
 El update site ZIP queda en:
 
 ```text
-D:\PLUGIN-CODEX-RDI\com.chriskirsch.codex.rdi.repository\target\com.chriskirsch.codex.rdi.repository-0.1.9-SNAPSHOT.zip
+D:\PLUGIN-CODEX-RDI\com.chriskirsch.codex.rdi.repository\target\com.chriskirsch.codex.rdi.repository-0.2.0-SNAPSHOT.zip
 ```
 
 ## Instalación en RDi

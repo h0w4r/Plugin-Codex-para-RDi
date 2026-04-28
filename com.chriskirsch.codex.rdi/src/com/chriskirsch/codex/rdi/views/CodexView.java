@@ -49,6 +49,7 @@ import com.chriskirsch.codex.rdi.codex.CodexEventListener;
 import com.chriskirsch.codex.rdi.diagnostics.DiagnosticService;
 import com.chriskirsch.codex.rdi.diff.DiffFileSlice;
 import com.chriskirsch.codex.rdi.diff.DiffFileSplitter;
+import com.chriskirsch.codex.rdi.diff.PatchRoutingPlanner;
 import com.chriskirsch.codex.rdi.diff.PatchApplyResult;
 import com.chriskirsch.codex.rdi.preferences.PreferenceConstants;
 import com.chriskirsch.codex.rdi.rdi.ActiveEditorContext;
@@ -111,11 +112,13 @@ public class CodexView extends ViewPart implements CodexEventListener {
     private IbmiObjectLookupService ibmiLookupService;
     private RdiEditorPatchService patchService;
     private final DiffFileSplitter diffFileSplitter = new DiffFileSplitter();
+    private final PatchRoutingPlanner patchRoutingPlanner = new PatchRoutingPlanner();
     private volatile String lastDiff;
     private volatile String lastTurnBaseHash;
     private volatile String lastDiffBaseHash;
     private volatile String lastAppServerStderr;
     private volatile String lastIbmiLookupSummary;
+    private volatile String lastRoutingReport;
     private volatile RemoteEditTarget lastRemoteEditTarget;
     private volatile int appServerStderrCount;
     private final List<ContextAttachment> pendingContexts = new ArrayList<>();
@@ -199,8 +202,9 @@ public class CodexView extends ViewPart implements CodexEventListener {
         Composite header = new Composite(parent, SWT.NONE);
         header.setBackground(bgColor);
         header.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
-        // Dos columnas y wrap natural: resiste paneles angostos sin triturar controles.
-        GridLayout headerLayout = new GridLayout(2, false);
+        // Tres columnas: título flexible + acciones pequeñas. La segunda línea
+        // deja estado e hilo visibles incluso con panel angosto.
+        GridLayout headerLayout = new GridLayout(3, false);
         headerLayout.marginWidth = 0;
         headerLayout.marginHeight = 0;
         headerLayout.horizontalSpacing = 8;
@@ -213,19 +217,23 @@ public class CodexView extends ViewPart implements CodexEventListener {
         Button newThread = new Button(header, SWT.PUSH);
         newThread.setText("＋ Nuevo hilo");
         styleButton(newThread, true);
+        newThread.setLayoutData(new GridData(SWT.RIGHT, SWT.CENTER, false, false));
         newThread.addListener(SWT.Selection, e -> newThread());
-
-        threadLabel = label(header, "Hilo: <sin crear>", mutedTextColor);
-        threadLabel.setLayoutData(new GridData(SWT.RIGHT, SWT.CENTER, false, false));
 
         Button refresh = new Button(header, SWT.PUSH);
         refresh.setText("↻");
         refresh.setToolTipText("Actualizar diagnóstico");
         styleButton(refresh, false);
+        refresh.setLayoutData(new GridData(SWT.RIGHT, SWT.CENTER, false, false));
         refresh.addListener(SWT.Selection, e -> refreshDiagnostics());
 
+        threadLabel = label(header, "Hilo: <sin crear>", mutedTextColor);
+        threadLabel.setLayoutData(new GridData(SWT.LEFT, SWT.CENTER, false, false));
+
         statusLabel = label(header, "● iniciando app-server", mutedTextColor);
-        statusLabel.setLayoutData(new GridData(SWT.RIGHT, SWT.CENTER, false, false));
+        GridData statusData = new GridData(SWT.RIGHT, SWT.CENTER, true, false);
+        statusData.horizontalSpan = 2;
+        statusLabel.setLayoutData(statusData);
 
         Composite controls = card(parent, 2);
         controls.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
@@ -757,28 +765,36 @@ public class CodexView extends ViewPart implements CodexEventListener {
             MessageDialog.openInformation(getSite().getShell(), "Codex RDi", "No hay patch para aplicar.");
             return;
         }
-        List<DiffFileSlice> slices = diffFileSplitter.split(diff);
-        if (slices.size() <= 1) {
+        PatchRoutingPlanner.RoutingPlan plan = patchRoutingPlanner.plan(diff, snapshotPatchTargets());
+        lastRoutingReport = plan.toDisplayText();
+        if (plan.total() <= 1) {
             applyLastPatch(save);
+            return;
+        }
+        if (plan.hasBlockingIssues()) {
+            String details = plan.toDisplayText();
+            appendSystemMessage("[Patch routing] Bloqueado: " + plan.summary());
+            MessageDialog.openWarning(getSite().getShell(), "Routing bloqueado",
+                    "No se aplicó nada porque hay archivos ambiguos o sin target.\n\n" + details);
+            refreshDiagnostics();
             return;
         }
         int ok = 0;
         List<String> failures = new ArrayList<>();
-        for (DiffFileSlice slice : slices) {
-            RemoteEditTarget target = targetForSlice(slice);
-            if (target == null || !target.isComplete()) {
-                failures.add(slice.displayPath() + ": sin target remoto compatible");
-                continue;
-            }
+        for (PatchRoutingPlanner.Route route : plan.getRoutes()) {
+            DiffFileSlice slice = route.getSlice();
+            RemoteEditTarget target = route.getTarget();
             PatchApplyResult result = patchService.applyToRemoteTarget(slice.getDiffText(), save,
                     firstNonBlank(target.baseHash, lastDiffBaseHash), target);
             if (result.isSuccess()) ok++;
             else failures.add(slice.displayPath() + ": " + result.getMessage());
         }
-        String summary = "Routing multiarchivo: " + ok + "/" + slices.size() + " aplicado(s).";
+        String summary = "Routing multiarchivo: " + ok + "/" + plan.total() + " aplicado(s).";
         if (!failures.isEmpty()) summary += " Fallos: " + String.join(" | ", failures);
+        lastRoutingReport = plan.toDisplayText() + summary;
         appendSystemMessage("[Patch routing] " + summary);
         if (!failures.isEmpty()) MessageDialog.openWarning(getSite().getShell(), "Routing incompleto", summary);
+        refreshDiagnostics();
     }
 
     public void applySelectedHunk(boolean save) {
@@ -812,6 +828,7 @@ public class CodexView extends ViewPart implements CodexEventListener {
     public void rejectAllPatches() {
         lastDiff = null;
         lastDiffBaseHash = null;
+        lastRoutingReport = null;
         lastRemoteEditTarget = null;
         clearPatchTargets();
         if (diffText != null && !diffText.isDisposed()) diffText.setText("");
@@ -835,6 +852,9 @@ public class CodexView extends ViewPart implements CodexEventListener {
             sb.append("Agent approval: ").append(preferences.getString(PreferenceConstants.AGENT_APPROVAL_POLICY)).append('\n');
             sb.append("Network agent: ").append(preferences.getBoolean(PreferenceConstants.ALLOW_NETWORK_ACCESS)).append('\n');
             sb.append("Último base hash diff: ").append(lastDiffBaseHash == null ? "<no disponible>" : abbreviate(lastDiffBaseHash, 32)).append('\n');
+            if (lastRoutingReport != null && !lastRoutingReport.isBlank()) {
+                sb.append("Último routing diff:\n").append(abbreviate(lastRoutingReport, 1600)).append('\n');
+            }
             sb.append("Stderr app-server no fatal: ").append(appServerStderrCount).append('\n');
             if (lastAppServerStderr != null && !lastAppServerStderr.isBlank()) {
                 sb.append("Último stderr no fatal: ").append(abbreviate(lastAppServerStderr, 240)).append('\n');
@@ -1022,6 +1042,17 @@ public class CodexView extends ViewPart implements CodexEventListener {
         sb.append("# Archivos en diff: ").append(slices.size()).append('\n');
         for (DiffFileSlice slice : slices) {
             sb.append("#   - ").append(slice.displayPath()).append(" (hunks: ").append(slice.getHunkCount()).append(")\n");
+        }
+        PatchRoutingPlanner.RoutingPlan plan = patchRoutingPlanner.planSlices(slices, snapshotPatchTargets());
+        if (plan.total() > 0) {
+            lastRoutingReport = plan.toDisplayText();
+            sb.append("# ").append(plan.summary()).append('\n');
+            for (PatchRoutingPlanner.Route route : plan.getRoutes()) {
+                sb.append("#   ").append(route.describe()).append('\n');
+            }
+            if (plan.hasBlockingIssues()) {
+                sb.append("# Routing requiere atención: hay archivos ambiguos o sin target.\n");
+            }
         }
         sb.append("# Puedes aceptar target, aplicar por archivo, aceptar hunk, rechazar hunk o copiar el patch.\n\n");
         sb.append(diff);
@@ -1474,18 +1505,6 @@ public class CodexView extends ViewPart implements CodexEventListener {
             }
         }
         return null;
-    }
-
-    private RemoteEditTarget targetForSlice(DiffFileSlice slice) {
-        if (slice == null) return null;
-        RemoteEditTarget match = null;
-        for (RemoteEditTarget target : snapshotPatchTargets()) {
-            if (target.matchesDiffPath(slice.getNewPath()) || target.matchesDiffPath(slice.getOldPath()) || target.matchesDiffPath(slice.displayPath())) {
-                if (match != null) return null; // Ambiguo: preferimos bloquear antes que tocar el miembro equivocado.
-                match = target;
-            }
-        }
-        return match;
     }
 
     private void initTheme(Display display) {

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <site>
-   <feature url="features/com.chriskirsch.codex.rdi.feature_0.1.9.qualifier.jar" id="com.chriskirsch.codex.rdi.feature" version="0.1.9.qualifier">
+   <feature url="features/com.chriskirsch.codex.rdi.feature_0.2.0.qualifier.jar" id="com.chriskirsch.codex.rdi.feature" version="0.2.0.qualifier">
       <category name="codex-rdi"/>
    </feature>
    <category-def name="codex-rdi" label="Codex para IBM RDi"/>

@@ -13,6 +13,8 @@ Validación adicional con `javac` contra bundles RDi:
 .\scripts\verify-local.ps1
 ```
 
+`verify-local.ps1` también compila y ejecuta `CodexRdiLocalTestRunner`, que valida parser diff, aplicación de hunks, matching de `RemoteEditTarget`, routing multiarchivo y reglas CCSID/formato sin requerir abrir RDi.
+
 ## Instalación p2 offline
 
 1. Abrir IBM RDi 9.9.0.2.
@@ -21,7 +23,7 @@ Validación adicional con `javac` contra bundles RDi:
 4. Elegir:
 
 ```text
-D:\PLUGIN-CODEX-RDI\com.chriskirsch.codex.rdi.repository\target\com.chriskirsch.codex.rdi.repository-0.1.9-SNAPSHOT.zip
+D:\PLUGIN-CODEX-RDI\com.chriskirsch.codex.rdi.repository\target\com.chriskirsch.codex.rdi.repository-0.2.0-SNAPSHOT.zip
 ```
 
 5. Instalar `Codex para IBM RDi`.
@@ -52,10 +54,12 @@ D:\PLUGIN-CODEX-RDI\com.chriskirsch.codex.rdi.repository\target\com.chriskirsch.
 14. Confirmar que si el editor cambió desde el turno, se bloquea por conflicto de `baseHash`.
 15. Pedir un patch para un miembro leído por `lee LIB/SRCFILE(MBR)` y confirmar que `Diff Review` muestra el target registrado.
 16. Aplicar el patch y confirmar que se abre/localiza el editor LPEX correcto, queda dirty y no se guarda automáticamente.
-17. Probar un diff multiarchivo con dos miembros adjuntos y confirmar que `Aplicar por archivo` enruta cada slice.
-18. Probar que tabs o líneas excesivas en RPG/DDS/COBOL se bloquean por validación CCSID/formato.
-19. Probar `Revert último`.
-20. Exportar diagnóstico desde la pestaña `Diagnóstico`.
+17. Probar un diff multiarchivo con dos miembros adjuntos y confirmar que `Diff Review` muestra el reporte `Routing`.
+18. Confirmar que `Aplicar por archivo` enruta cada slice cuando todos están resueltos.
+19. Probar un diff ambiguo, por ejemplo dos targets con el mismo miembro pero sin biblioteca explícita en la ruta, y confirmar que el plugin bloquea la aplicación.
+20. Probar que tabs o líneas excesivas en RPG/DDS/COBOL se bloquean por validación CCSID/formato.
+21. Probar `Revert último`.
+22. Exportar diagnóstico desde la pestaña `Diagnóstico`.
 
 ## Criterios de aceptación
 
@@ -70,4 +74,5 @@ D:\PLUGIN-CODEX-RDI\com.chriskirsch.codex.rdi.repository\target\com.chriskirsch.
 - El editor remoto correcto queda dirty y el guardado a IBM i no ocurre sin aprobación explícita.
 - El diagnóstico muestra target remoto, encoding/CCSID y hash base.
 - El diagnóstico muestra targets patch registrados.
+- El diagnóstico muestra el último reporte de routing multiarchivo.
 - La selección RSE/QSYS puede adjuntar contenido de miembros sin depender solo de cache local.

@@ -1,8 +1,8 @@
 # Implementación técnica — Codex para IBM RDi 9.9.0.2
 
-## Alcance implementado en 0.1.9
+## Alcance implementado en 0.2.0
 
-La versión `0.1.9` entrega un plugin Eclipse/RDi empaquetable como update site p2 offline ZIP. La integración usa `codex app-server` como proceso hijo y conecta la UI SWT/JFace con RDi/LPEX/RSE, incluyendo consultas IBM i en vivo para objetos y miembros, lectura de selección RSE/QSYS, routing multiarchivo de diffs y aplicación de patches sobre el miembro remoto correcto.
+La versión `0.2.0` entrega un plugin Eclipse/RDi empaquetable como update site p2 offline ZIP. La integración usa `codex app-server` como proceso hijo y conecta la UI SWT/JFace con RDi/LPEX/RSE, incluyendo consultas IBM i en vivo para objetos y miembros, lectura de selección RSE/QSYS, routing multiarchivo endurecido de diffs y aplicación de patches sobre el miembro remoto correcto.
 
 ## Componentes principales
 
@@ -14,8 +14,9 @@ La versión `0.1.9` entrega un plugin Eclipse/RDi empaquetable como update site 
 | IBM i/QSYS | `IbmiObjectLookupService`, `IbmiSourceMemberService` | Listado de bibliotecas/objetos/miembros, lectura de miembro fuente con mirror temporal RDi y apertura en LPEX. |
 | Seguridad local | `SensitiveFileFilter`, `WorkspaceIgnorePolicy` | Bloqueo de adjuntos sensibles y soporte base para `.gitignore`, `.codexignore`, `.rdi-codexignore`. |
 | IBM i/formatos | `EncodingPolicyValidator`, `RemoteMirrorMetadata`, `CodexWorkspaceManager` | Metadata de origen remoto/local, mirrors por thread, hash base y validación básica de longitud/formato. |
-| Diffs | `UnifiedDiffParser`, `DiffFileSplitter`, `DiffFileSlice`, `DocumentPatchApplier`, `FilePatch`, `Hunk`, `PatchApplyResult` | Parser unified diff, división multiarchivo, routing por target, aplicación/reversión controlada y soporte de hunk individual desde UI. |
+| Diffs | `UnifiedDiffParser`, `DiffFileSplitter`, `DiffFileSlice`, `PatchRoutingPlanner`, `DocumentPatchApplier`, `FilePatch`, `Hunk`, `PatchApplyResult` | Parser unified diff, división multiarchivo, plan de routing por target, bloqueo de ambiguos/no resueltos, aplicación/reversión controlada y soporte de hunk individual desde UI. |
 | Diagnóstico | `DiagnosticService` | Logs redactados, metadata de entorno, sandbox/approval, health summary y export ZIP. |
+| Pruebas locales | `com.chriskirsch.codex.rdi.tests.CodexRdiLocalTestRunner`, `scripts/verify-local.ps1` | Runner sin JUnit para validar clases puras de diff/routing/encoding antes del build Tycho. |
 | Empaquetado | `pom.xml`, `.target`, `feature.xml`, `category.xml` | Build Tycho y update site offline ZIP. |
 
 ## Flujo runtime
@@ -31,7 +32,8 @@ La versión `0.1.9` entrega un plugin Eclipse/RDi empaquetable como update site 
 9. Antes de aplicar, `RdiEditorPatchService` compara el hash actual del `IDocument` contra el hash base.
 10. Si existe `RemoteEditTarget`, localiza o abre el editor LPEX/RSE correspondiente al miembro IBM i.
 11. La aplicación modifica el buffer del editor y deja dirty; guardar en IBM i requiere acción/preferencia explícita.
-12. Si el diff contiene varios archivos, `Aplicar por archivo` enruta cada `DiffFileSlice` al target compatible por ruta/nombre de miembro.
+12. Si el diff contiene varios archivos, `PatchRoutingPlanner` calcula un plan por `DiffFileSlice`.
+13. `Aplicar por archivo` solo modifica buffers si todos los slices están resueltos contra exactamente un `RemoteEditTarget`; los ambiguos/no resueltos se bloquean y quedan visibles en `Diff Review`/`Diagnóstico`.
 
 ## Compatibilidad Codex CLI
 
@@ -60,5 +62,5 @@ La clase `CodexCliCompatibility` valida:
 Después de `scripts\verify-local.ps1` o `mvnw.cmd clean verify`:
 
 ```text
-D:\PLUGIN-CODEX-RDI\com.chriskirsch.codex.rdi.repository\target\com.chriskirsch.codex.rdi.repository-0.1.9-SNAPSHOT.zip
+D:\PLUGIN-CODEX-RDI\com.chriskirsch.codex.rdi.repository\target\com.chriskirsch.codex.rdi.repository-0.2.0-SNAPSHOT.zip
 ```
